@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>CCTV Overlay</title>
+    <style>
+      body,
+      html {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background-color: transparent;
+      }
+
+      #cctv-overlay {
+        width: 100vw;
+        height: 100vh;
+        background-image: url("./CameraDiff1Plr1.png");
+        background-size: 100% 100%;
+        background-repeat: no-repeat;
+        /* Prevents mouse clicks from breaking the keyboard focus */
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="cctv-overlay"></div>
+
+    <script>
+      // This script runs inside the iframe
+      window.addEventListener("keydown", (event) => {
+        if (event.key.toLowerCase() === "c") {
+          // This sends a message to the main game window
+          window.parent.postMessage("SWITCH_TO_PLAYER", "*");
+        }
+      });
+
+      // Optional: Ensure the iframe grabs focus when it loads
+      window.focus();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "ai-maze-game",
+  "version": "1.0.0",
+  "description": "MazeEscapeGame",
+  "main": "index.html",
+  "scripts": {
+    "start": "serve"
+  },
+  "keywords": [],
+  "author": "Fahad",
+  "license": "MIT"
+}

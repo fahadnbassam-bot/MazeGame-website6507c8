@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Maze Escape - Fixed Exit Edition</title>
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #000;
+        font-family: "Courier New", Courier, monospace;
+      }
+      #ui {
+        position: absolute;
+        top: 20px;
+        left: 20px;
+        color: rgb(255, 0, 0);
+        z-index: 10;
+        pointer-events: none;
+        text-shadow: 2px 2px #000;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="ui">
+      <h2 id="status">Objective: Find the Key</h2>
+      <p>WASD: Walk | C: CCTV | F: Flashlight</p>
+    </div>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+
+    <script type="module">
+      import * as THREE from "three";
+      import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
+
+      let scene, renderer, playerCamera, cam1, activeCamera;
+      let player, enemy, keyItem, exitZone, flashlight;
+      let walls = [],
+        hasKey = false,
+        playerRotation = 0,
+        speed = 0.8,
+        flashlightOn = true,
+        gameOver = false;
+      const keys = {};
+
+      // CCTV Setup
+      const cctvIframe = document.createElement("iframe");
+      cctvIframe.src = "./CameraCode.html";
+      cctvIframe.style.cssText =
+        "position:absolute; top:0; left:0; width:100%; height:100%; border:none; display:none; z-index:100;";
+      document.body.appendChild(cctvIframe);
+
+      init();
+
+      function init() {
+        scene = new THREE.Scene();
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        playerCamera = new THREE.PerspectiveCamera(
+          75,
+          window.innerWidth / window.innerHeight,
+          0.1,
+          1000
+        );
+        cam1 = new THREE.PerspectiveCamera(
+          80,
+          window.innerWidth / window.innerHeight,
+          0.1,
+          1000
+        );
+        cam1.position.set(75, 15, 10);
+        cam1.lookAt(0, 0, 0);
+
+        activeCamera = playerCamera;
+
+        const loader = new THREE.TextureLoader();
+        const objLoader = new OBJLoader();
+
+        // Floor
+        const floorTex = loader.load("./concrete-012v2_crop.jpg");
+        floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+        floorTex.repeat.set(40, 40);
+        scene.add(
+          new THREE.Mesh(
+            new THREE.PlaneGeometry(1000, 1000),
+            new THREE.MeshStandardMaterial({ map: floorTex })
+          ).rotateX(-Math.PI / 2)
+        );
+
+        // Walls
+        const wallTex = loader.load("./5c806WallTex.jpg");
+        wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+        wallTex.repeat.set(0.4, 0.4);
+
+        objLoader.load("./GameMazeMap.obj", (obj) => {
+          obj.traverse((c) => {
+            if (c.isMesh) {
+              c.material = new THREE.MeshStandardMaterial({ map: wallTex });
+              walls.push(c);
+            }
+          });
+          scene.add(obj);
+        });
+
+        // Player
+        objLoader.load("./Plarer3D.obj", (obj) => {
+          player = obj;
+          player.position.set(120, 2, 0);
+          scene.add(player);
+        });
+
+        // Enemy
+        objLoader.load("./EnemyNPC.obj", (obj) => {
+          enemy = obj;
+          enemy.traverse((c) => {
+            if (c.isMesh)
+              c.material = new THREE.MeshStandardMaterial({ color: "black" });
+          });
+          enemy.position.set(0, 7, -30);
+          scene.add(enemy);
+        });
+
+        // Key
+        keyItem = new THREE.Mesh(
+          new THREE.TorusGeometry(0.5, 0.2, 8, 16),
+          new THREE.MeshStandardMaterial({ color: 0xffff00 })
+        );
+        keyItem.position.set(75, 1, -10);
+        scene.add(keyItem);
+
+        // EXIT ZONE: We make this box large enough to hit easily
+        exitZone = new THREE.Mesh(
+          new THREE.BoxGeometry(100, 50, 70),
+          new THREE.MeshStandardMaterial({ color: 0x00ff00 })
+        );
+        exitZone.position.set(0, 10, 180);
+        scene.add(exitZone);
+
+        // Lighting
+        const ambient = new THREE.AmbientLight(0xffffff, 0.05);
+        scene.add(ambient);
+
+        flashlight = new THREE.SpotLight(0xffffff, 30);
+        flashlight.angle = Math.PI / 4;
+        flashlight.penumbra = 0.3;
+        flashlight.decay = 1;
+        flashlight.distance = 15;
+        scene.add(flashlight);
+        scene.add(flashlight.target);
+
+        window.addEventListener("keydown", (e) => {
+          const key = e.key.toLowerCase();
+          keys[key] = true;
+          if (key === "c") {
+            if (activeCamera === playerCamera) {
+              activeCamera = cam1;
+              cctvIframe.style.display = "block";
+              cctvIframe.contentWindow.focus();
+            } else {
+              activeCamera = playerCamera;
+              cctvIframe.style.display = "none";
+              window.focus();
+            }
+          }
+          if (key === "f") {
+            flashlightOn = !flashlightOn;
+            flashlight.visible = flashlightOn;
+          }
+        });
+
+        window.addEventListener("message", (e) => {
+          if (e.data === "SWITCH_TO_PLAYER") {
+            activeCamera = playerCamera;
+            cctvIframe.style.display = "none";
+            window.focus();
+          }
+        });
+
+        window.addEventListener(
+          "keyup",
+          (e) => (keys[e.key.toLowerCase()] = false)
+        );
+        animate();
+      }
+
+      function checkCollision(moveDir) {
+        if (!player) return false;
+        const ray = new THREE.Raycaster(
+          new THREE.Vector3(player.position.x, 1, player.position.z),
+          moveDir.clone().normalize()
+        );
+        const intersects = ray.intersectObjects(walls, true);
+        return intersects.length > 0 && intersects[0].distance < 3.0;
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        if (!player || gameOver) return;
+
+        if (activeCamera === playerCamera) {
+          if (keys["a"]) playerRotation += 0.05;
+          if (keys["d"]) playerRotation -= 0.05;
+
+          let moveDir = new THREE.Vector3(
+            0,
+            0,
+            keys["w"] ? -1 : keys["s"] ? 1 : 0
+          ).applyAxisAngle(new THREE.Vector3(0, 1, 0), playerRotation);
+
+          if (moveDir.length() > 0 && !checkCollision(moveDir)) {
+            player.position.addScaledVector(moveDir, speed);
+          }
+
+          playerCamera.position.set(player.position.x, 2.2, player.position.z);
+          playerCamera.rotation.y = playerRotation;
+          player.visible = false;
+
+          flashlight.position.copy(playerCamera.position);
+          const targetOffset = new THREE.Vector3(0, 0, -1).applyQuaternion(
+            playerCamera.quaternion
+          );
+          flashlight.target.position
+            .copy(playerCamera.position)
+            .add(targetOffset);
+        }
+
+        // Logic: Get Key
+        if (!hasKey && player.position.distanceTo(keyItem.position) < 5) {
+          hasKey = true;
+          keyItem.visible = false;
+          document.getElementById("status").innerText =
+            "Objective: Find the Exit";
+          document.getElementById("status").style.color = "#00ff00";
+        }
+
+        // --- UPDATED EXIT COLLISION ---
+        // We create a bounding box for the exitZone and check if the player's point is inside it
+        const exitBox = new THREE.Box3().setFromObject(exitZone);
+        if (exitBox.containsPoint(player.position)) {
+          if (hasKey) {
+            document.getElementById("status").innerText =
+              "SUCCESS: YOU ESCAPED!";
+            document.getElementById("status").style.color = "cyan";
+
+            // FREEZE EVERYTHING
+            speed = 0;
+            gameOver = true;
+          } else {
+            document.getElementById("status").innerText =
+              "LOCKED: You need the Key!";
+            document.getElementById("status").style.color = "orange";
+          }
+        }
+
+        // Enemy AI (Stops automatically when gameOver is true)
+        if (enemy && !gameOver) {
+          enemy.position.addScaledVector(
+            new THREE.Vector3()
+              .subVectors(player.position, enemy.position)
+              .normalize(),
+            0.18
+          );
+          enemy.lookAt(player.position.x, 0, player.position.z);
+
+          if (player.position.distanceTo(enemy.position) < 3.5) {
+            document.getElementById("status").innerText = "GAME OVER: CAUGHT";
+            document.getElementById("status").style.color = "red";
+
+            speed = 0;
+            gameOver = true;
+          }
+        }
+
+        renderer.render(scene, activeCamera);
+      }
+    </script>
+  </body>
+</html>
